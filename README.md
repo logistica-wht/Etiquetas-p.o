@@ -24,6 +24,7 @@ Funciona sem internet depois da primeira abertura (o leitor de PDF já vai junto
 ## Uso
 1. **Selecionar pasta das notas (PDF)** (no Chrome/Edge a pasta fica lembrada).
 2. Digitar o número da nota → **Buscar e gerar** (lê Cliente, Pedido, P.O e Quantidade).
+   **Notas agrupadas:** digite uma faixa (`757877 a 757880`) ou lista (`757877, 757879`): o sistema acha todas as notas, soma as quantidades e gera as etiquetas da primeira à última de uma vez (01/N … N/N), cada uma com o pedido e P.O da sua nota.
 3. **Imprimir** (papel 10 × 10 cm, margens "Nenhuma", escala 100%).
 
-Para atualizar o app depois de alterar arquivos, mude `V="etiquetas-v2"` em `sw.js` (ex.: `v2`).
+Para atualizar o app depois de alterar arquivos, mude `V="etiquetas-v4"` em `sw.js` (ex.: `v2`).

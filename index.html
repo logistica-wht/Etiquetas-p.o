@@ -77,7 +77,7 @@ summary{cursor:pointer;font-size:13px;color:var(--mut)}
     <input type="file" id="dirIn" webkitdirectory multiple hidden>
    </div>
    <div class="nfrow">
-    <div><label>Número da nota fiscal</label><input id="nf" class="big" inputmode="numeric" placeholder="Ex.: 757877" autocomplete="off"></div>
+    <div><label>Número da nota fiscal (ou várias notas / faixa)</label><input id="nf" class="big" placeholder="Ex.: 757877  ·  757877 a 757880  ·  757877, 757879" autocomplete="off"></div>
     <button class="p" id="bBuscar" onclick="buscar()">Buscar e gerar</button>
    </div>
    <div id="msg"></div>
@@ -120,24 +120,32 @@ var CAMPOS=["nf","exp","cli","cod","po","tot","ini","fim"];
 function salvar(){try{var o={};CAMPOS.forEach(function(i){o[i]=document.getElementById(i).value});localStorage.setItem("etiquetas.campos2",JSON.stringify(o))}catch(e){}}
 function carregar(){try{var o=JSON.parse(localStorage.getItem("etiquetas.campos2")||"null");if(o)CAMPOS.forEach(function(i){if(o[i]!==undefined)setv(i,o[i])})}catch(e){}}
 function nm(s){return '<span class="nm'+(s.length>22?' sm':'')+'">'+esc(s)+'</span>'}
+var grupo=[];
+function itens(){
+ var L=[],tot=parseInt(v("tot"))||0,i,k;
+ if(grupo.length>1){grupo.forEach(function(g){for(k=0;k<g.qtd;k++)L.push(g)});return L}
+ for(i=0;i<tot;i++)L.push({cod:v("cod"),po:v("po"),cli:v("cli")});return L;
+}
 function gerar(){
  salvar();
- var tot=parseInt(v("tot"))||0,sh=document.getElementById("sheet");
+ var L=itens(),tot=L.length,sh=document.getElementById("sheet");
+ if(grupo.length>1)setv("tot",tot);
  if(tot<1){sh.innerHTML="";document.getElementById("info").textContent="Informe o número da nota fiscal e clique em Buscar e gerar.";return}
  var ini=Math.max(1,parseInt(v("ini"))||1),fim=Math.min(tot,Math.max(ini,parseInt(v("fim"))||tot));
- var h="",cod=v("cod"),n,num;
+ var h="",n,num,it;
  for(n=ini;n<=fim;n++){
-  num=(n<10?"0":"")+n;
+  it=L[n-1];num=(n<10?"0":"")+n;
   h+='<div class="lbl"><table class="tb">'+
   '<tr class="r1"><td><img src="'+LOGO+'" alt="Wheaton">'+num+'/'+tot+'</td></tr>'+
   '<tr class="r2"><td>Exportador:<br>'+nm(v("exp"))+'</td></tr>'+
-  '<tr class="r3"><td>Cliente:<br>'+nm(v("cli"))+'</td></tr>'+
-  '<tr class="r4"><td>'+(cod?'<small>'+esc(cod)+'</small>':'')+'P.O '+esc(v("po"))+'</td></tr>'+
+  '<tr class="r3"><td>Cliente:<br>'+nm(it.cli)+'</td></tr>'+
+  '<tr class="r4"><td>'+(it.cod?'<small>'+esc(it.cod)+'</small>':'')+'P.O '+esc(it.po)+'</td></tr>'+
   '</table></div>';
  }
  sh.innerHTML=h;
- document.getElementById("info").textContent=(fim-ini+1)+" etiqueta(s): "+ini+" a "+fim+" de "+tot+".";
+ document.getElementById("info").textContent=(fim-ini+1)+" etiqueta(s): "+ini+" a "+fim+" de "+tot+(grupo.length>1?" — "+grupo.length+" notas agrupadas ("+grupo.map(function(g){return g.nf}).join(", ")+").":".");
 }
+["cod","po","cli","tot"].forEach(function(i){document.getElementById(i).addEventListener("input",function(){grupo=[]})});
 function imprimir(){gerar();setTimeout(function(){window.print()},200)}
 
 /* ---------- pasta (guardada no navegador) ---------- */
@@ -185,14 +193,19 @@ function clientePorPosicao(its){
  var xm=lim?lim.x-2:lab.x+400,ym=end?end.y-1:lab.y+14;
  return its.filter(function(i){return i.y>lab.y+1&&i.y<ym&&i.x>=lab.x-3&&i.x<xm}).sort(function(a,b){return a.x-b.x}).map(function(i){return i.s}).join(" ");
 }
-async function lerPdf(file){
- var doc=await pdfjs.getDocument({data:new Uint8Array(await file.arrayBuffer())}).promise,txt="",q=null,cl=null;
- for(var p=1;p<=Math.min(doc.numPages,3);p++){
-  var pg=await doc.getPage(p),vp=pg.getViewport({scale:1}),tc=await pg.getTextContent(),its=[];
+var indice={};
+async function indexarPdf(file){
+ var task=pdfjs.getDocument({data:new Uint8Array(await file.arrayBuffer())}),doc=await task.promise,nfs={};
+ for(var p=1;p<=doc.numPages;p++){
+  var pg=await doc.getPage(p),vp=pg.getViewport({scale:1}),tc=await pg.getTextContent(),its=[],txt="";
   tc.items.forEach(function(i){var t=(i.str||"").trim();if(!t)return;var m=pdfjs.Util.transform(vp.transform,i.transform);its.push({s:t,x:m[4],y:m[5]});txt+=" "+t});
-  if(q===null)q=qtdPorPosicao(its);if(cl===null)cl=clientePorPosicao(its)||null;
+  txt=txt.replace(/\s+/g," ");
+  var m=txt.match(/N[º°]\s*(\d{9})/)||txt.match(/NF-e\s+(\d{9})/);
+  if(m&&!nfs[m[1]])nfs[m[1]]={pagina:p,total:doc.numPages,dados:extrair({texto:txt,qtd:qtdPorPosicao(its),cliente:clientePorPosicao(its)})};
+  try{pg.cleanup()}catch(e){}
  }
- return{texto:txt.replace(/\s+/g," "),qtd:q,cliente:cl};
+ try{await task.destroy()}catch(e){}
+ return nfs;
 }
 function num(s){return Math.round(parseFloat(String(s).replace(/\./g,"").replace(",","."))||0)}
 function extrair(r){
@@ -205,10 +218,21 @@ function extrair(r){
  o.cliente=c.replace(/\s+/g," ").trim();return o;
 }
 
-/* ---------- busca pela nota ---------- */
+/* ---------- busca pela(s) nota(s) ---------- */
+function lerEntrada(t){
+ t=t.replace(/(\d)\s*(?:-|–|—|até|ate|a)\s*(?=\d)/gi,"$1-");
+ var uni=[],fx=[];
+ t.split(/[^\d-]+/).filter(Boolean).forEach(function(x){
+  var m=x.match(/^(\d+)-(\d+)$/);
+  if(m){var a=parseInt(m[1],10),b=parseInt(m[2],10);fx.push([Math.min(a,b),Math.max(a,b)])}
+  else if(/^\d+$/.test(x))uni.push(parseInt(x,10));
+ });
+ return{uni:uni,fx:fx};
+}
+function pad9(n){return("000000000"+n).slice(-9)}
 async function buscar(){
- var nf=v("nf").replace(/\D/g,"").replace(/^0+/,"");
- if(!nf){msg("Digite o número da nota fiscal.","err");return}
+ var ent=lerEntrada(v("nf"));
+ if(!ent.uni.length&&!ent.fx.length){msg("Digite o número da nota fiscal (ou uma faixa, ex.: 757877 a 757880).","err");return}
  if(!pasta){msg("Selecione primeiro a pasta onde estão os PDFs das notas.","err");return}
  var b=document.getElementById("bBuscar");b.disabled=true;
  try{
@@ -218,25 +242,57 @@ async function buscar(){
    if(pm!=="granted")throw new Error("Sem permissão para ler a pasta. Selecione a pasta novamente.");
   }
   msg("Procurando…","wait");
-  var nf9=("000000000"+nf).slice(-9),lista=await listar();
+  var lista=await listar();
   if(!lista.length)throw new Error("Nenhum PDF encontrado na pasta.");
+  var ref=ent.uni.length?pad9(ent.uni[0]):(ent.fx.length?pad9(ent.fx[0][0]):"");
   var k=function(n){var m=n.match(/(\d{44})/);return m?m[1].substr(25,9):""};
-  var rk=function(n){return k(n)===nf9?0:n.indexOf(nf9)>=0?1:2};
+  var rk=function(n){return k(n)===ref?0:n.indexOf(ref)>=0?1:2};
   lista.sort(function(a,b){return rk(a.name)-rk(b.name)});
   await carregarPdfJs();
-  var achou=null;
-  for(var i=0;i<lista.length&&!achou;i++){
-   if(rk(lista[i].name)===2)msg("Lendo PDF "+(i+1)+" de "+lista.length+"…","wait");
-   try{var r=await lerPdf(await lista[i].get());if(r.texto.indexOf(nf9)>=0)achou={nome:lista[i].name,dados:extrair(r)}}catch(e){}
+  var achadas=function(){
+   var r={};
+   for(var key in indice){var nfs=indice[key].nfs;for(var n in nfs){
+    var num=parseInt(n,10),ok=ent.uni.indexOf(num)>=0||ent.fx.some(function(f){return num>=f[0]&&num<=f[1]});
+    if(ok&&!r[n])r[n]={nf:n,nome:indice[key].nome,dados:nfs[n].dados,pagina:nfs[n].pagina,total:nfs[n].total};
+   }}
+   return r;
+  };
+  var completo=function(){if(ent.fx.length)return false;var r=achadas();return ent.uni.every(function(u){return r[pad9(u)]})};
+  for(var i=0;i<lista.length&&!completo();i++){
+   var f=await lista[i].get(),key=f.name+"|"+f.size+"|"+f.lastModified;
+   if(indice[key])continue;
+   msg("Lendo PDF "+(i+1)+" de "+lista.length+": "+f.name+"…","wait");
+   try{indice[key]={nome:f.name,nfs:await indexarPdf(f)}}catch(e){indice[key]={nome:f.name,nfs:{}}}
   }
-  if(!achou)throw new Error("Nota fiscal "+nf+" não encontrada nos PDFs da pasta ("+lista.length+" verificados).");
-  var d=achou.dados,falta=[];
-  setv("cod",d.pedido);setv("po",d.po);if(d.cliente)setv("cli",d.cliente);
-  if(d.qtd){setv("tot",d.qtd);setv("ini",1);setv("fim",d.qtd)}
-  if(!d.pedido)falta.push("número do pedido");if(!d.po)falta.push("P.O");if(!d.cliente)falta.push("cliente");if(!d.qtd)falta.push("quantidade");
-  gerar();
-  if(falta.length)msg("Nota encontrada ("+achou.nome+"), mas não localizei: "+falta.join(", ")+". Preencha manualmente.","err");
-  else msg("NF "+nf+" — "+achou.nome+"\nCliente "+d.cliente+"\nPedido "+d.pedido+" · P.O "+d.po+" · "+d.qtd+" etiquetas","ok");
+  var r=achadas(),ks=Object.keys(r).sort();
+  var naoAch=ent.uni.filter(function(u){return !r[pad9(u)]});
+  if(!ks.length)throw new Error("Nota(s) "+(ent.uni.concat(ent.fx.map(function(f){return f[0]+" a "+f[1]}))).join(", ")+" não encontrada(s) nos PDFs da pasta ("+lista.length+" verificados).");
+  var avisos=[];
+  if(naoAch.length)avisos.push("Não encontrada(s): "+naoAch.join(", ")+".");
+  if(ks.length===1){
+   var e=r[ks[0]],d=e.dados,falta=[];grupo=[];
+   setv("nf",String(parseInt(ks[0],10)));
+   setv("cod",d.pedido);setv("po",d.po);if(d.cliente)setv("cli",d.cliente);
+   if(d.qtd){setv("tot",d.qtd);setv("ini",1);setv("fim",d.qtd)}
+   if(!d.pedido)falta.push("número do pedido");if(!d.po)falta.push("P.O");if(!d.cliente)falta.push("cliente");if(!d.qtd)falta.push("quantidade");
+   gerar();
+   if(falta.length)msg("Nota encontrada ("+e.nome+"), mas não localizei: "+falta.join(", ")+". Preencha manualmente."+(avisos.length?"\n"+avisos.join(" "):""),"err");
+   else msg("NF "+parseInt(ks[0],10)+" — "+e.nome+(e.total>1?" (página "+e.pagina+" de "+e.total+")":"")+"\nCliente "+d.cliente+"\nPedido "+d.pedido+" · P.O "+d.po+" · "+d.qtd+" etiquetas"+(avisos.length?"\n"+avisos.join(" "):""),"ok");
+  }else{
+   var sem=[],soma=0;
+   grupo=[];
+   ks.forEach(function(n){var d=r[n].dados;
+    if(!d.qtd){sem.push(parseInt(n,10));return}
+    grupo.push({nf:parseInt(n,10),cod:d.pedido,po:d.po,cli:d.cliente||v("cli"),qtd:d.qtd});soma+=d.qtd});
+   if(!grupo.length)throw new Error("Notas encontradas, mas não consegui ler a quantidade de nenhuma delas.");
+   var uq=function(a){return a.filter(function(x,i){return x&&a.indexOf(x)===i}).join(", ")};
+   setv("cod",uq(grupo.map(function(g){return g.cod})));setv("po",uq(grupo.map(function(g){return g.po})));setv("cli",grupo[0].cli);
+   setv("tot",soma);setv("ini",1);setv("fim",soma);
+   if(sem.length)avisos.push("Sem quantidade lida (ignorada(s)): "+sem.join(", ")+".");
+   gerar();
+   var pos=1,linhas=grupo.map(function(g){var a=pos;pos+=g.qtd;return"NF "+g.nf+" · P.O "+g.po+" · "+g.qtd+" etiq. ("+a+" a "+(pos-1)+")"});
+   msg(grupo.length+" notas agrupadas — etiquetas 1 a "+soma+" geradas de uma vez.\n"+linhas.join("\n")+(avisos.length?"\n"+avisos.join(" "):""),avisos.length?"err":"ok");
+  }
  }catch(e){msg(e.message||String(e),"err")}
  b.disabled=false;
 }
