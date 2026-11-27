@@ -23,7 +23,7 @@ Funciona sem internet depois da primeira abertura (o leitor de PDF já vai junto
 
 ## Uso
 1. **Selecionar pasta das notas (PDF)** (no Chrome/Edge a pasta fica lembrada).
-2. Digitar o número da nota → **Buscar e gerar** (lê Pedido, P.O e Quantidade).
+2. Digitar o número da nota → **Buscar e gerar** (lê Cliente, Pedido, P.O e Quantidade).
 3. **Imprimir** (papel 10 × 10 cm, margens "Nenhuma", escala 100%).
 
-Para atualizar o app depois de alterar arquivos, mude `V="etiquetas-v1"` em `sw.js` (ex.: `v2`).
+Para atualizar o app depois de alterar arquivos, mude `V="etiquetas-v2"` em `sw.js` (ex.: `v2`).

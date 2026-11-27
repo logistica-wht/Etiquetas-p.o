@@ -61,6 +61,7 @@ button.p{background:var(--ac);color:var(--acx);border-color:var(--ac)}
 #msg.wait{display:block;color:var(--mut)}
 details{margin-top:12px}
 summary{cursor:pointer;font-size:13px;color:var(--mut)}
+.nm.sm{font-size:15pt}
 .sep{border-top:1px solid var(--bd);margin:14px 0 10px;font-size:12px;color:var(--mut);padding-top:8px}
 </style>
 </head>
@@ -84,13 +85,13 @@ summary{cursor:pointer;font-size:13px;color:var(--mut)}
    <div class="grid">
     <div><label>Número do pedido</label><input id="cod"></div>
     <div><label>P.O</label><input id="po"></div>
+    <div class="full"><label>Cliente</label><input id="cli" value="AVON COSMETICS"></div>
     <div class="full"><label>Quantidade de etiquetas</label><input id="tot" type="number" min="1"></div>
    </div>
    <details>
-    <summary>Ajustes (exportador, cliente, faixa de etiquetas)</summary>
+    <summary>Ajustes (exportador, faixa de etiquetas)</summary>
     <div class="grid" style="margin-top:10px">
      <div class="full"><label>Exportador</label><input id="exp" value="Wheaton Brasil Vidros"></div>
-     <div class="full"><label>Cliente</label><input id="cli" value="AVON COSMETICS"></div>
      <div><label>Etiqueta inicial</label><input id="ini" type="number" min="1" value="1"></div>
      <div><label>Etiqueta final</label><input id="fim" type="number" min="1"></div>
     </div>
@@ -118,6 +119,7 @@ function msg(t,c){var m=document.getElementById("msg");m.className=c||"";m.textC
 var CAMPOS=["nf","exp","cli","cod","po","tot","ini","fim"];
 function salvar(){try{var o={};CAMPOS.forEach(function(i){o[i]=document.getElementById(i).value});localStorage.setItem("etiquetas.campos2",JSON.stringify(o))}catch(e){}}
 function carregar(){try{var o=JSON.parse(localStorage.getItem("etiquetas.campos2")||"null");if(o)CAMPOS.forEach(function(i){if(o[i]!==undefined)setv(i,o[i])})}catch(e){}}
+function nm(s){return '<span class="nm'+(s.length>22?' sm':'')+'">'+esc(s)+'</span>'}
 function gerar(){
  salvar();
  var tot=parseInt(v("tot"))||0,sh=document.getElementById("sheet");
@@ -128,8 +130,8 @@ function gerar(){
   num=(n<10?"0":"")+n;
   h+='<div class="lbl"><table class="tb">'+
   '<tr class="r1"><td><img src="'+LOGO+'" alt="Wheaton">'+num+'/'+tot+'</td></tr>'+
-  '<tr class="r2"><td>Exportador:<br>'+esc(v("exp"))+'</td></tr>'+
-  '<tr class="r3"><td>Cliente:<br>'+esc(v("cli"))+'</td></tr>'+
+  '<tr class="r2"><td>Exportador:<br>'+nm(v("exp"))+'</td></tr>'+
+  '<tr class="r3"><td>Cliente:<br>'+nm(v("cli"))+'</td></tr>'+
   '<tr class="r4"><td>'+(cod?'<small>'+esc(cod)+'</small>':'')+'P.O '+esc(v("po"))+'</td></tr>'+
   '</table></div>';
  }
@@ -176,14 +178,21 @@ function qtdPorPosicao(its){
  var c=its.filter(function(i){return /^[\d.,]+$/.test(i.s)&&i.y>lab.y-2&&i.y<lab.y+30&&i.x>=lab.x-5&&i.x<lim}).sort(function(a,b){return a.y-b.y});
  return c.length?c[0].s:null;
 }
+function clientePorPosicao(its){
+ var lab=its.filter(function(i){return /^NOME\/RAZ[ÃA]O SOCIAL$/i.test(i.s)})[0];if(!lab)return"";
+ var end=its.filter(function(i){return /^ENDERE[ÇC]O$/i.test(i.s)&&i.y>lab.y})[0];
+ var lim=its.filter(function(i){return /^DOCUMENTO ESTRANGEIRO$/i.test(i.s)&&Math.abs(i.y-lab.y)<4})[0];
+ var xm=lim?lim.x-2:lab.x+400,ym=end?end.y-1:lab.y+14;
+ return its.filter(function(i){return i.y>lab.y+1&&i.y<ym&&i.x>=lab.x-3&&i.x<xm}).sort(function(a,b){return a.x-b.x}).map(function(i){return i.s}).join(" ");
+}
 async function lerPdf(file){
- var doc=await pdfjs.getDocument({data:new Uint8Array(await file.arrayBuffer())}).promise,txt="",q=null;
+ var doc=await pdfjs.getDocument({data:new Uint8Array(await file.arrayBuffer())}).promise,txt="",q=null,cl=null;
  for(var p=1;p<=Math.min(doc.numPages,3);p++){
   var pg=await doc.getPage(p),vp=pg.getViewport({scale:1}),tc=await pg.getTextContent(),its=[];
   tc.items.forEach(function(i){var t=(i.str||"").trim();if(!t)return;var m=pdfjs.Util.transform(vp.transform,i.transform);its.push({s:t,x:m[4],y:m[5]});txt+=" "+t});
-  if(q===null)q=qtdPorPosicao(its);
+  if(q===null)q=qtdPorPosicao(its);if(cl===null)cl=clientePorPosicao(its)||null;
  }
- return{texto:txt.replace(/\s+/g," "),qtd:q};
+ return{texto:txt.replace(/\s+/g," "),qtd:q,cliente:cl};
 }
 function num(s){return Math.round(parseFloat(String(s).replace(/\./g,"").replace(",","."))||0)}
 function extrair(r){
@@ -191,7 +200,9 @@ function extrair(r){
  m=t.match(/NOSSO\s+PEDIDO:?\s*(\d+)/i);o.pedido=m?m[1]:"";
  m=t.match(/PEDIDO\s+CLIENTE:?\s*([A-Za-z0-9][A-Za-z0-9\-\/.]*)/i)||t.match(/CLIENTE:\s*([A-Za-z0-9][A-Za-z0-9\-\/.]*)/);o.po=m?m[1]:"";
  var q=r.qtd;if(!q){m=t.match(/(\d[\d.,]*)\s+QUANTIDADE\b/)||t.match(/QUANTIDADE\s+(\d[\d.,]*)/);q=m?m[1]:""}
- o.qtd=q?num(q):0;return o;
+ o.qtd=q?num(q):0;
+ var c=r.cliente;if(!c){m=t.match(/NOME\/RAZ[ÃA]O SOCIAL\s+(.+?)\s+(?:DOCUMENTO ESTRANGEIRO|DATA DA EMISS[ÃA]O)/i);c=m?m[1]:""}
+ o.cliente=c.replace(/\s+/g," ").trim();return o;
 }
 
 /* ---------- busca pela nota ---------- */
@@ -220,12 +231,12 @@ async function buscar(){
   }
   if(!achou)throw new Error("Nota fiscal "+nf+" não encontrada nos PDFs da pasta ("+lista.length+" verificados).");
   var d=achou.dados,falta=[];
-  setv("cod",d.pedido);setv("po",d.po);
+  setv("cod",d.pedido);setv("po",d.po);if(d.cliente)setv("cli",d.cliente);
   if(d.qtd){setv("tot",d.qtd);setv("ini",1);setv("fim",d.qtd)}
-  if(!d.pedido)falta.push("número do pedido");if(!d.po)falta.push("P.O");if(!d.qtd)falta.push("quantidade");
+  if(!d.pedido)falta.push("número do pedido");if(!d.po)falta.push("P.O");if(!d.cliente)falta.push("cliente");if(!d.qtd)falta.push("quantidade");
   gerar();
   if(falta.length)msg("Nota encontrada ("+achou.nome+"), mas não localizei: "+falta.join(", ")+". Preencha manualmente.","err");
-  else msg("NF "+nf+" — "+achou.nome+"\nPedido "+d.pedido+" · P.O "+d.po+" · "+d.qtd+" etiquetas","ok");
+  else msg("NF "+nf+" — "+achou.nome+"\nCliente "+d.cliente+"\nPedido "+d.pedido+" · P.O "+d.po+" · "+d.qtd+" etiquetas","ok");
  }catch(e){msg(e.message||String(e),"err")}
  b.disabled=false;
 }

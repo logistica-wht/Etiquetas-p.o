@@ -1,4 +1,4 @@
-var V="etiquetas-v1";
+var V="etiquetas-v2";
 var ARQ=["./","index.html","manifest.webmanifest","icon-192.png","icon-512.png","pdf.min.mjs","pdf.worker.min.mjs"];
 self.addEventListener("install",function(e){
   e.waitUntil(caches.open(V).then(function(c){return c.addAll(ARQ)}).then(function(){return self.skipWaiting()}));
