@@ -1,21 +1,29 @@
-# Emissão de Etiquetas 10 × 10 cm
+# Emissão de Etiquetas 10 × 10 cm — App (PWA)
 
-Arquivo único: `index.html` (estilos, código e logo embutidos).
+App instalável que lê o PDF da nota fiscal (DANFE) em uma pasta e emite as etiquetas 10 × 10 cm.
+Funciona sem internet depois da primeira abertura (o leitor de PDF já vai junto).
 
-## Como funciona
-1. Clique em **Selecionar pasta das notas (PDF)** e escolha a pasta onde ficam os DANFEs.
-   No Chrome/Edge a pasta fica lembrada (será pedida só uma permissão de leitura).
-2. Digite o **número da nota fiscal** (sem zeros à esquerda, ex.: `757877`) e clique em **Buscar e gerar**.
-3. O sistema localiza o PDF da nota e lê:
-   - **Número do pedido:** campo "NOSSO PEDIDO"
-   - **P.O:** campo "PEDIDO CLIENTE"
-   - **Quantidade de etiquetas:** campo "QUANTIDADE" (volumes)
-4. As etiquetas são geradas (01/38, 02/38…). Clique em **Imprimir**.
+## Arquivos (todos na raiz, sem pastas)
+- `index.html` — o sistema (estilo, código e logo embutidos)
+- `manifest.webmanifest` — nome, cores e ícones do app
+- `sw.js` — service worker (cache para uso offline)
+- `icon-192.png`, `icon-512.png`, `icon-maskable-512.png` — ícones
+- `pdf.min.mjs`, `pdf.worker.min.mjs` — leitor de PDF (pdf.js)
+- `.nojekyll` — necessário no GitHub Pages
 
-Requer internet para carregar o leitor de PDF (pdf.js, via jsDelivr). Os PDFs não saem do computador.
+## Publicar (GitHub Pages)
+1. Envie TODOS os arquivos acima para a raiz da branch `main`.
+2. Settings → Pages → Deploy from a branch → `main` / `/ (root)` → Save.
+3. Abra `https://SEU-USUARIO.github.io/NOME-DO-REPOSITORIO/`.
 
-## Publicar no GitHub Pages
-Envie `index.html` e `.nojekyll` para a raiz da branch `main` e ative em Settings → Pages → Deploy from a branch → `main` / `/ (root)`.
+## Instalar como app
+- **Computador (Chrome/Edge):** botão **Instalar como app** na página, ou ícone de instalar na barra de endereço.
+- **Android (Chrome):** menu ⋮ → "Instalar app" / "Adicionar à tela inicial".
+- **iPhone (Safari):** Compartilhar → "Adicionar à Tela de Início".
 
-## Imprimir
-Papel 10 × 10 cm (ou "Personalizado"), margens "Nenhuma", escala 100%, sem cabeçalhos/rodapés.
+## Uso
+1. **Selecionar pasta das notas (PDF)** (no Chrome/Edge a pasta fica lembrada).
+2. Digitar o número da nota → **Buscar e gerar** (lê Pedido, P.O e Quantidade).
+3. **Imprimir** (papel 10 × 10 cm, margens "Nenhuma", escala 100%).
+
+Para atualizar o app depois de alterar arquivos, mude `V="etiquetas-v1"` em `sw.js` (ex.: `v2`).
